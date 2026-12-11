@@ -10,6 +10,7 @@ import { upsertUsuarios, upsertCentros } from "@/lib/import/upsert";
 import { registrar } from "@/lib/bitacora";
 import { decodeText } from "@/lib/import/planta";
 import { ALLOWED_DOMAIN } from "@/auth.config";
+import { contrasenaTemporal, hashPassword, problemaContrasena } from "@/lib/password";
 
 async function exigir(...roles: Rol[]) {
   const s = await auth();
@@ -21,8 +22,15 @@ async function exigir(...roles: Rol[]) {
 export async function actualizarUsuario(id: string, cambios: { role?: Rol; activo?: boolean; nombreCorto?: string }) {
   const u = await exigir("admin");
   if (cambios.role && !ROLES.includes(cambios.role)) throw new Error("Rol inválido");
+  // Solo estos campos: la acción recibe datos del navegador (nunca password_hash por aquí)
+  const set = {
+    ...(cambios.role !== undefined ? { role: cambios.role } : {}),
+    ...(typeof cambios.activo === "boolean" ? { activo: cambios.activo } : {}),
+    ...(typeof cambios.nombreCorto === "string" ? { nombreCorto: cambios.nombreCorto } : {}),
+  };
+  if (!Object.keys(set).length) return;
   const [antes] = await db.select().from(users).where(eq(users.id, id));
-  await db.update(users).set(cambios).where(eq(users.id, id));
+  await db.update(users).set(set).where(eq(users.id, id));
   await registrar("ADMIN", u.id, "usuario_actualizado", { email: antes?.email, role: antes?.role, activo: antes?.activo }, cambios);
   revalidatePath("/admin/usuarios");
 }
@@ -34,11 +42,47 @@ export async function crearUsuario(fd: FormData) {
   const role = String(fd.get("role") ?? "lectura") as Rol;
   if (!email.endsWith(`@${ALLOWED_DOMAIN}`)) return { ok: false, mensaje: `El correo debe ser @${ALLOWED_DOMAIN}` };
   if (!name) return { ok: false, mensaje: "Falta el nombre" };
-  await db.insert(users).values({ email, name, nombreCorto: String(fd.get("nombreCorto") ?? "") || null, cargo: String(fd.get("cargo") ?? "") || null, role, activo: true })
-    .onConflictDoUpdate({ target: users.email, set: { name, role, activo: true } });
-  await registrar("ADMIN", u.id, "usuario_creado", null, { email, role });
+  if (!ROLES.includes(role)) return { ok: false, mensaje: "Rol inválido" };
+  // Contraseña opcional: si se deja vacía se genera una temporal y se muestra una sola vez
+  // Si el usuario ya existe y tiene contraseña, solo se cambia cuando se escribe una nueva.
+  const escrita = String(fd.get("password") ?? "");
+  const [existente] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.email, email));
+  const generar = !escrita && !existente?.passwordHash;
+  const password = escrita || (generar ? contrasenaTemporal() : "");
+  if (password) {
+    const problema = problemaContrasena(password);
+    if (problema) return { ok: false, mensaje: problema };
+  }
+  const passwordHash = password ? await hashPassword(password) : undefined;
+  await db.insert(users).values({ email, name, nombreCorto: String(fd.get("nombreCorto") ?? "") || null, cargo: String(fd.get("cargo") ?? "") || null, role, activo: true, passwordHash })
+    .onConflictDoUpdate({ target: users.email, set: { name, role, activo: true, ...(passwordHash ? { passwordHash } : {}) } });
+  await registrar("ADMIN", u.id, "usuario_creado", null, { email, role, contrasena: passwordHash ? "asignada" : "sin cambio" });
   revalidatePath("/admin/usuarios");
-  return { ok: true, mensaje: `Usuario ${email} guardado` };
+  if (generar) return { ok: true, mensaje: `Usuario ${email} guardado. Contraseña temporal: ${password} (cópiala ahora, no se vuelve a mostrar)` };
+  return { ok: true, mensaje: escrita ? `Usuario ${email} guardado con la contraseña indicada` : `Usuario ${email} guardado (conserva su contraseña)` };
+}
+
+/** Asigna o restablece la contraseña de un usuario. Vacía = se genera una temporal y se devuelve una sola vez. */
+export async function asignarContrasena(id: string, escrita: string) {
+  const u = await exigir("admin");
+  const password = escrita || contrasenaTemporal();
+  const problema = problemaContrasena(password);
+  if (problema) return { ok: false, mensaje: problema };
+  const [destino] = await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, id)).returning({ email: users.email });
+  if (!destino) return { ok: false, mensaje: "Usuario no encontrado" };
+  await registrar("ADMIN", u.id, "contrasena_asignada", null, { email: destino.email });
+  revalidatePath("/admin/usuarios");
+  return { ok: true, mensaje: escrita ? "Contraseña actualizada" : `Contraseña temporal: ${password} (cópiala ahora)` };
+}
+
+/** Quita la contraseña: el usuario ya no puede entrar con usuario y contraseña. */
+export async function quitarContrasena(id: string) {
+  const u = await exigir("admin");
+  const [destino] = await db.update(users).set({ passwordHash: null }).where(eq(users.id, id)).returning({ email: users.email });
+  if (!destino) return { ok: false, mensaje: "Usuario no encontrado" };
+  await registrar("ADMIN", u.id, "contrasena_quitada", null, { email: destino.email });
+  revalidatePath("/admin/usuarios");
+  return { ok: true, mensaje: "Contraseña quitada" };
 }
 
 export async function importarPersonal(fd: FormData) {

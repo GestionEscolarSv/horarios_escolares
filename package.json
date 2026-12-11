@@ -13,7 +13,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx scripts/seed.ts",
-    "seed:build": "tsx scripts/build-seed-data.ts"
+    "seed:build": "tsx scripts/build-seed-data.ts",
+    "user:password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

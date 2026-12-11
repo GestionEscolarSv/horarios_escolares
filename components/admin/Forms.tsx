@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { actualizarUsuario, crearUsuario, importarPersonal, importarMaestro, importarClasificacion, actualizarCentro } from "@/app/(main)/admin/actions";
+import { actualizarUsuario, crearUsuario, asignarContrasena, quitarContrasena, importarPersonal, importarMaestro, importarClasificacion, actualizarCentro } from "@/app/(main)/admin/actions";
 import type { Rol } from "@/lib/db/schema";
 
 const ROLES: { v: Rol; t: string }[] = [
@@ -19,6 +19,34 @@ export function RolSelect({ id, role }: { id: string; role: Rol }) {
 export function ActivoToggle({ id, activo }: { id: string; activo: boolean }) {
   const [p, start] = useTransition();
   return <input type="checkbox" defaultChecked={activo} disabled={p} onChange={(e) => start(() => actualizarUsuario(id, { activo: e.target.checked }))} aria-label="Activo" />;
+}
+
+/** Columna "Contraseña" de la tabla de usuarios: asignar, restablecer (temporal) o quitar. */
+export function ContrasenaUsuario({ id, tiene }: { id: string; tiene: boolean }) {
+  const [abierto, setAbierto] = useState(false);
+  const [valor, setValor] = useState("");
+  const r = useResultado();
+  return (
+    <div className="min-w-[11rem] space-y-1 text-xs">
+      <div className="flex items-center gap-2">
+        <span className={tiene ? "text-emerald-700" : "text-slate-400"}>{tiene ? "Asignada" : "Sin contraseña"}</span>
+        <button type="button" className="text-mined-700 underline" onClick={() => setAbierto(!abierto)}>{tiene ? "Cambiar" : "Asignar"}</button>
+        {tiene && (
+          <button type="button" className="text-red-700 underline" disabled={r.p}
+            onClick={() => { if (confirm("¿Quitar la contraseña? El usuario ya no podrá entrar con usuario y contraseña.")) r.run(() => quitarContrasena(id)); }}>
+            Quitar
+          </button>
+        )}
+      </div>
+      {abierto && (
+        <form className="flex gap-1" action={() => r.run(async () => { const x = await asignarContrasena(id, valor); if (x.ok) { setValor(""); setAbierto(false); } return x; })}>
+          <input type="password" autoComplete="new-password" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="vacía = temporal" className="input w-32 py-1" />
+          <button className="btn-secondary py-1" disabled={r.p}>Guardar</button>
+        </form>
+      )}
+      <Msg m={r.msg} />
+    </div>
+  );
 }
 
 function useResultado() {
@@ -40,6 +68,7 @@ export function NuevoUsuario() {
       <label className="text-xs">Nombre corto<br /><input name="nombreCorto" className="input w-40" /></label>
       <label className="text-xs">Cargo<br /><input name="cargo" placeholder="TGE" className="input w-20" /></label>
       <label className="text-xs">Rol<br /><select name="role" className="input" defaultValue="tecnico">{ROLES.map((x) => <option key={x.v} value={x.v}>{x.t}</option>)}</select></label>
+      <label className="text-xs">Contraseña<br /><input name="password" type="password" autoComplete="new-password" placeholder="vacía = temporal" className="input w-40" /></label>
       <button className="btn-primary" disabled={r.p}>Agregar</button>
       <Msg m={r.msg} />
     </form>

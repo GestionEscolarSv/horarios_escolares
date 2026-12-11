@@ -23,6 +23,8 @@ export const users = pgTable("users", {
   modalidad: text("modalidad"),
   role: text("role", { enum: ROLES }).notNull().default("lectura"),
   activo: boolean("activo").notNull().default(true),
+  /** Hash scrypt de la contraseña (lib/password.ts). Null = no puede entrar con usuario y contraseña. */
+  passwordHash: text("password_hash"),
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });

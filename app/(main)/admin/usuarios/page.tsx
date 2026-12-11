@@ -2,7 +2,7 @@ import { asc, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { requireRole } from "@/lib/session";
-import { RolSelect, ActivoToggle, NuevoUsuario, Importar } from "@/components/admin/Forms";
+import { RolSelect, ActivoToggle, NuevoUsuario, Importar, ContrasenaUsuario } from "@/components/admin/Forms";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
         <h1 className="text-xl font-semibold">Usuarios</h1>
         <p className="text-sm text-slate-500">
           {lista.length} usuarios · {cuenta("admin")} administradores · {cuenta("coordinacion")} coordinación · {cuenta("tecnico")} técnicos · {cuenta("rrhh")} RRHH · {cuenta("lectura")} lectura.
-          Un correo @edu.gob.sv que no esté aquí entra con rol “Lectura”. Un usuario inactivo también entra solo con lectura.
+          Solo entra quien tenga contraseña asignada (columna “Contraseña”). Un usuario inactivo entra solo con lectura.
         </p>
       </div>
       <div className="card"><h2 className="mb-2 font-semibold">Agregar usuario</h2><NuevoUsuario /></div>
@@ -33,7 +33,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
       </form>
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>Nombre</th><th>Correo</th><th>Cargo</th><th>Grupo / movimiento</th><th>Supervisor</th><th>Modalidad</th><th className="text-right">CE</th><th>Rol</th><th>Activo</th><th>Último ingreso</th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Cargo</th><th>Grupo / movimiento</th><th>Supervisor</th><th>Modalidad</th><th className="text-right">CE</th><th>Rol</th><th>Activo</th><th>Contraseña</th><th>Último ingreso</th></tr></thead>
           <tbody>
             {f.map(({ u, ces }) => (
               <tr key={u.id} className={u.activo ? "" : "text-slate-400"}>
@@ -42,6 +42,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                 <td className="text-right">{ces || ""}</td>
                 <td><RolSelect id={u.id} role={u.role} /></td>
                 <td className="text-center"><ActivoToggle id={u.id} activo={u.activo} /></td>
+                <td><ContrasenaUsuario id={u.id} tiene={!!u.passwordHash} /></td>
                 <td className="text-xs">{u.lastLoginAt?.toLocaleString("es-SV", { timeZone: "America/El_Salvador" }) ?? "—"}</td>
               </tr>
             ))}

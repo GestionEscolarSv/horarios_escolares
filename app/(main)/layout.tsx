@@ -26,10 +26,10 @@ export default async function MainLayout({ children }: { children: React.ReactNo
               <Link key={l.href} href={l.href} className="rounded px-2 py-1 text-mined-100 hover:bg-mined-700 hover:text-white">{l.label}</Link>
             ))}
           </nav>
-          <div className="text-right text-xs leading-tight">
+          <Link href="/cuenta" className="text-right text-xs leading-tight hover:underline" title="Mi cuenta · cambiar contraseña">
             <div className="font-medium">{user.nombreCorto ?? user.name}</div>
             <div className="text-mined-100">{ROL_LABEL[r]}</div>
-          </div>
+          </Link>
           <form action={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}>
             <button className="rounded border border-mined-500 px-2 py-1 text-xs hover:bg-mined-700">Salir</button>
           </form>
