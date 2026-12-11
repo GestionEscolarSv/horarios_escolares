@@ -7,8 +7,10 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 /**
- * Tarea programada cada 5 min (5.3): relanza los trabajos queued con más de 5 min y marca
- * como error los running con más de 6 min. Protegida con CRON_SECRET (Vercel Cron) o SOLVER_SECRET (Authorization: Bearer).
+ * Tarea programada diaria (5.3), 02:00 hora de El Salvador por el límite del plan Hobby de Vercel:
+ * relanza los trabajos queued con más de 5 min y marca como error los running con más de 6 min.
+ * Es respaldo: la consulta /api/jobs/[id] ya hace lo mismo con cada trabajo que se está mirando.
+ * Protegida con CRON_SECRET (Vercel Cron) o SOLVER_SECRET (Authorization: Bearer).
  */
 export async function GET(req: Request) {
   const auth = req.headers.get("authorization");

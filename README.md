@@ -120,7 +120,7 @@ Casos cubiertos: TF-08, TF-10, TF-12, TF-13, TF-14, TF-15, TF-16, TF-19, TF-21, 
 1. Importa el repositorio en Vercel y agrega las variables de entorno.
 2. Usa una rama de Neon para *preview* y otra para *producción*.
 3. Antes del primer despliegue ejecuta `npm run db:migrate && npm run db:seed` contra la base de producción y crea el primer administrador con `npm run user:password -- correo@edu.gob.sv --admin`.
-4. `vercel.json` programa `/api/cron/jobs` cada 5 minutos (requiere plan Pro de Vercel; en Hobby solo se permite una vez al día): relanza los trabajos en cola y marca como error los que pasan de 6 minutos.
+4. `vercel.json` programa `/api/cron/jobs` una vez al día (08:00 UTC = 02:00 en El Salvador), por el límite del plan Hobby. Es un respaldo: la consulta de estado de cada trabajo (`/api/jobs/[id]`, cada 2 s) ya relanza los que quedan en cola más de 5 minutos y marca como error los que pasan de 6 minutos. Con plan Pro se puede volver a `*/5 * * * *`.
 5. El procesamiento corre en segundo plano con `after()` (`maxDuration = 300`).
 
 ## 6. Estructura
