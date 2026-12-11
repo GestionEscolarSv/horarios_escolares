@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { @apply bg-slate-50 text-slate-900 antialiased; }
+.btn { @apply inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
+.btn-primary { @apply btn bg-mined-600 text-white hover:bg-mined-700; }
+.btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100; }
+.btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+.card { @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm; }
+.input { @apply rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-mined-500 focus:outline-none focus:ring-1 focus:ring-mined-500; }
+.table { @apply w-full text-left text-sm; }
+.table th { @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500; }
+.table td { @apply border-b border-slate-100 px-3 py-2; }
+.badge { @apply inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium; }
+.tag-propuesta { @apply badge bg-amber-100 text-amber-800; }
