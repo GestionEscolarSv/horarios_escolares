@@ -11,7 +11,6 @@ Todo corre en Next.js: el motor está escrito en TypeScript (`lib/engine/motor.t
 ### Requisitos
 - Node.js 20 o superior
 - Una base de datos en Neon (o PostgreSQL 16 local para desarrollo)
-- Un cliente OAuth de Google
 
 ### Pasos
 
@@ -20,6 +19,7 @@ npm install
 cp .env.example .env          # completa las variables (ver abajo)
 npm run db:migrate            # crea las tablas (drizzle/)
 npm run db:seed               # carga usuarios, catálogo de centros y reglas v1
+npm run user:password -- tu.correo@edu.gob.sv --admin   # primer administrador (muestra una contraseña temporal)
 npm run dev                   # http://localhost:3000
 ```
 
@@ -29,24 +29,18 @@ npm run dev                   # http://localhost:3000
 |---|---|
 | `DATABASE_URL` | Cadena de conexión de Neon (`...?sslmode=require`). Si apunta a `localhost`, se usa `pg` en lugar del driver de Neon. |
 | `AUTH_SECRET` | Secreto de Auth.js. Genera uno con `npx auth secret`. |
-| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Credenciales del cliente OAuth de Google. |
 | `AUTH_ALLOWED_DOMAIN` | Dominio permitido (por defecto `edu.gob.sv`). |
-| `ADMIN_EMAILS` | Correos que siempre entran como administrador (separados por coma). Útil para el primer ingreso. |
+| `ADMIN_EMAILS` | Correos que siempre entran como administrador (separados por coma). Igual necesitan contraseña asignada. |
 | `DUI_SALT` | Sal del hash SHA-256 del DUI (solo se usa como llave interna cuando no hay correo). |
 | `SOLVER_SECRET` / `CRON_SECRET` | Protegen la tarea programada `/api/cron/jobs`. |
 
-### Inicio de sesión con Google (HU-01)
+### Inicio de sesión con usuario y contraseña (HU-01)
 
-1. En Google Cloud Console → *APIs y servicios* → *Credenciales*, crea un **ID de cliente de OAuth** de tipo *Aplicación web*.
-2. Agrega los URI de redirección autorizados:
-   - `http://localhost:3000/api/auth/callback/google`
-   - `https://TU-DOMINIO/api/auth/callback/google`
-3. En la *Pantalla de consentimiento* elige el tipo **Interno** (solo cuentas de la organización edu.gob.sv), si la cuenta de Google Workspace lo permite.
-4. Copia el ID y el secreto a `AUTH_GOOGLE_ID` y `AUTH_GOOGLE_SECRET`.
-
-Reglas implementadas (`auth.ts`, `auth.config.ts`, `middleware.ts`):
-- Se pide a Google la cuenta del dominio (`hd=edu.gob.sv`) **y** se vuelve a verificar el dominio y el correo verificado en el callback `signIn`. Una cuenta @gmail.com recibe *Acceso denegado* y no se crea sesión (TF-01).
-- Un correo que no está en `users` entra con rol **Lectura** (se crea el registro). Un usuario inactivo también entra solo con lectura.
+- El usuario es el correo institucional `@edu.gob.sv` (se puede escribir solo la parte antes de la @).
+- Solo entra quien existe en `users` **y** tiene contraseña asignada. Las contraseñas se guardan con scrypt (`lib/password.ts`).
+- El primer administrador se crea desde la consola: `npm run user:password -- correo@edu.gob.sv --admin`. Después, el administrador asigna o restablece contraseñas en *Administración → Usuarios*, y cada usuario cambia la suya en *Mi cuenta*.
+- Tras 5 intentos fallidos el usuario se bloquea 15 minutos (en memoria de cada instancia).
+- Un usuario inactivo entra solo con lectura. Si el admin le quita la contraseña o lo elimina, su sesión se cierra en la siguiente revisión.
 - La sesión dura **8 horas** (JWT). El rol se refresca cada 10 minutos, así un cambio de rol se aplica sin volver a entrar.
 - El middleware exige sesión en todas las rutas salvo `/login`; cada Server Action y Route Handler revisa el rol.
 
@@ -73,7 +67,7 @@ Desde la aplicación, Administración permite volver a importar el **Personal CG
 
 | Historia | Dónde |
 |---|---|
-| HU-01 Login Google | `/login`, `auth.ts` |
+| HU-01 Login usuario y contraseña | `/login`, `auth.ts` |
 | HU-02 Subir archivo (xlsx/xls/csv, UTF-8 o Latin-1, `,` o `;`, varios CE, reporte por fila) | `/subir`, `lib/import/planta.ts`, `POST /api/uploads` |
 | HU-03 Ver propuesta (sección / docente, recesos, colores, resumen) | `/ce/[codigo]`, `components/Editor.tsx` |
 | HU-04 Arrastrar y soltar (intercambiar clases, asignar/quitar docentes, deshacer/rehacer 100 pasos, teclado) | `/ce/[codigo]/editar` |
@@ -125,8 +119,8 @@ Casos cubiertos: TF-08, TF-10, TF-12, TF-13, TF-14, TF-15, TF-16, TF-19, TF-21, 
 
 1. Importa el repositorio en Vercel y agrega las variables de entorno.
 2. Usa una rama de Neon para *preview* y otra para *producción*.
-3. Antes del primer despliegue ejecuta `npm run db:migrate && npm run db:seed` contra la base de producción.
-4. `vercel.json` programa `/api/cron/jobs` cada 5 minutos: relanza los trabajos en cola y marca como error los que pasan de 6 minutos.
+3. Antes del primer despliegue ejecuta `npm run db:migrate && npm run db:seed` contra la base de producción y crea el primer administrador con `npm run user:password -- correo@edu.gob.sv --admin`.
+4. `vercel.json` programa `/api/cron/jobs` cada 5 minutos (requiere plan Pro de Vercel; en Hobby solo se permite una vez al día): relanza los trabajos en cola y marca como error los que pasan de 6 minutos.
 5. El procesamiento corre en segundo plano con `after()` (`maxDuration = 300`).
 
 ## 6. Estructura

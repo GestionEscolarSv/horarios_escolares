@@ -20,20 +20,15 @@ const adminEmails = () =>
   (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 /**
- * HU-01: solo cuentas @edu.gob.sv. Un correo que no está en users entra con rol "lectura".
- * Un usuario inactivo también queda en "lectura".
+ * HU-01: solo cuentas @edu.gob.sv con contraseña asignada (authorize() exige que el usuario exista).
+ * Un usuario inactivo entra solo con rol "lectura".
  */
-async function resolveUser(email: string, name?: string | null) {
+async function resolveUser(email: string, alEntrar: boolean) {
   const correo = email.toLowerCase();
-  let [u] = await db.select().from(users).where(eq(users.email, correo)).limit(1);
-  if (!u) {
-    [u] = await db.insert(users)
-      .values({ email: correo, name: name ?? correo, role: "lectura", activo: true })
-      .onConflictDoNothing()
-      .returning();
-    if (!u) [u] = await db.select().from(users).where(eq(users.email, correo)).limit(1);
-  }
-  await db.update(users).set({ lastLoginAt: sql`now()` }).where(eq(users.id, u.id));
+  const [u] = await db.select().from(users).where(eq(users.email, correo)).limit(1);
+  // Usuario eliminado o sin contraseña (el admin la quitó): se cierra la sesión.
+  if (!u?.passwordHash) return null;
+  if (alEntrar) await db.update(users).set({ lastLoginAt: sql`now()` }).where(eq(users.id, u.id));
   let role: Rol = u.activo ? u.role : "lectura";
   if (adminEmails().includes(correo)) role = "admin";
   return { id: u.id, role, nombreCorto: u.nombreCorto, name: u.name };
@@ -83,22 +78,19 @@ const credenciales = Credentials({
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
-  providers: [...authConfig.providers, credenciales],
+  providers: [credenciales],
   callbacks: {
     ...authConfig.callbacks,
-    async signIn({ account, profile }) {
-      // Usuario y contraseña: authorize() ya validó dominio y contraseña.
-      if (account?.provider === "credentials") return true;
-      if (account?.provider !== "google") return false;
-      // Se verifica el dominio en el callback además del parámetro hd (que el usuario puede alterar).
-      const p = profile as { email?: string; email_verified?: boolean; hd?: string } | undefined;
-      return !!p?.email_verified && isAllowedEmail(p.email) && (p.hd ?? ALLOWED_DOMAIN) === ALLOWED_DOMAIN;
+    async signIn({ account }) {
+      // Solo usuario y contraseña: authorize() ya validó dominio y contraseña.
+      return account?.provider === "credentials";
     },
     async jwt({ token, trigger }) {
       // Se refresca el rol al entrar y cada 10 minutos (por si el admin lo cambia).
       const stale = !token.roleAt || Date.now() - (token.roleAt as number) > 10 * 60 * 1000;
       if (token.email && (trigger === "signIn" || stale)) {
-        const u = await resolveUser(token.email, token.name);
+        const u = await resolveUser(token.email, trigger === "signIn");
+        if (!u) return null;
         Object.assign(token, { uid: u.id, role: u.role, nombreCorto: u.nombreCorto, name: u.name, roleAt: Date.now() });
       }
       return token;

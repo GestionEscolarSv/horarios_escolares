@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 import { auth, signIn } from "@/auth";
-import { ALLOWED_DOMAIN, GOOGLE_ACTIVO } from "@/auth.config";
+import { ALLOWED_DOMAIN } from "@/auth.config";
 
 const ERRORES: Record<string, string> = {
   CredentialsSignin: "Usuario o contraseña incorrectos. Tras 5 intentos fallidos se bloquea el usuario 15 minutos.",
@@ -68,20 +68,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             Entrar
           </button>
         </form>
-
-        {GOOGLE_ACTIVO && (
-          <form
-            className="mt-3"
-            action={async () => {
-              "use server";
-              await signIn("google", { redirectTo: destino });
-            }}
-          >
-            <button type="submit" className="w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-700 shadow-sm hover:bg-slate-50">
-              Entrar con Google
-            </button>
-          </form>
-        )}
 
         <p className="mt-4 text-center text-xs text-slate-500">
           Tu usuario es tu correo institucional @{ALLOWED_DOMAIN} (puedes escribir solo la parte antes de la @). La sesión dura 8 horas.
